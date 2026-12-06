@@ -1,0 +1,220 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 40 &&
+             data.darkMode is bool &&
+             data.totalBytesShared is int && data.totalBytesShared >= 0 &&
+             data.totalBytesReceived is int && data.totalBytesReceived >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidActivityLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.mode in ['SENDER', 'RECEIVER', 'VPN'] &&
+             data.peerName is string && data.peerName.size() >= 1 && data.peerName.size() <= 60 &&
+             data.region is string && data.region.size() >= 1 && data.region.size() <= 60 &&
+             data.bytesTransferred is int && data.bytesTransferred >= 0 &&
+             data.durationSeconds is int && data.durationSeconds >= 0 &&
+             data.avgSpeedMbps is number && data.avgSpeedMbps >= 0 &&
+             data.avgPingMs is int && data.avgPingMs >= -1 &&
+             data.status in ['COMPLETED', 'QUOTA_EXHAUSTED', 'DISCONNECTED', 'ERROR'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSenderNode(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 40 &&
+             data.visibility == 'GLOBAL' &&
+             data.status in ['ONLINE', 'PAUSED', 'BUSY', 'FULL', 'OFFLINE'] &&
+             data.networkSource in ['MOBILE_DATA', 'WIFI'] &&
+             data.region is string && data.region.size() >= 2 && data.region.size() <= 60 &&
+             data.uploadSpeedMbps is number && data.uploadSpeedMbps >= 0 &&
+             data.downloadSpeedMbps is number && data.downloadSpeedMbps >= 0 &&
+             data.throughputMbps is number && data.throughputMbps >= 0 &&
+             data.pingMs is int && data.pingMs >= -1 && data.pingMs <= 60000 &&
+             data.networkQuality in ['EXCELLENT', 'GOOD', 'FAIR', 'POOR', 'TESTING'] &&
+             data.quotaBytes is int && data.quotaBytes > 0 && data.quotaBytes <= 107374182400 &&
+             data.usedBytes is int && data.usedBytes >= 0 && data.usedBytes <= data.quotaBytes + 10485760 &&
+             data.activeReceivers is int && data.activeReceivers >= 0 && data.activeReceivers <= data.maxReceivers &&
+             data.maxReceivers is int && data.maxReceivers >= 1 && data.maxReceivers <= 50 &&
+             data.passwordProtected is bool &&
+             (!('passwordSalt' in data) || (data.passwordSalt is string && data.passwordSalt.size() <= 64)) &&
+             (!('passwordHash' in data) || (data.passwordHash is string && data.passwordHash.size() <= 128)) &&
+             data.relayEndpoint is string && data.relayEndpoint.size() >= 1 && data.relayEndpoint.size() <= 160 &&
+             data.lastHeartbeatAt is timestamp && data.lastHeartbeatAt <= request.time &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSession(data) {
+      return data.receiverUid is string && data.receiverUid.size() >= 1 && data.receiverUid.size() <= 128 &&
+             isValidId(data.senderId) &&
+             data.senderOwnerUid is string && data.senderOwnerUid.size() >= 1 && data.senderOwnerUid.size() <= 128 &&
+             data.senderDisplayName is string && data.senderDisplayName.size() >= 2 && data.senderDisplayName.size() <= 40 &&
+             data.receiverDisplayName is string && data.receiverDisplayName.size() >= 2 && data.receiverDisplayName.size() <= 40 &&
+             data.memberUids is list && data.memberUids.size() == 2 &&
+             data.memberUids[0] is string && data.memberUids[1] is string &&
+             data.status in ['ACTIVE', 'DISCONNECTED', 'QUOTA_EXHAUSTED', 'SENDER_OFFLINE'] &&
+             data.allocatedBandwidthMbps is number && data.allocatedBandwidthMbps >= 0 &&
+             data.bytesUsed is int && data.bytesUsed >= 0 &&
+             data.pingMs is int && data.pingMs >= -1 && data.pingMs <= 60000 &&
+             data.startedAt is timestamp && data.startedAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'darkMode', 'totalBytesShared', 'totalBytesReceived', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'darkMode', 'totalBytesShared', 'totalBytesReceived', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'darkMode', 'totalBytesShared', 'totalBytesReceived', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /activity_logs/{logId} {
+        allow get: if isSignedIn() && isValidId(logId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(logId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'mode', 'peerName', 'region', 'bytesTransferred', 'durationSeconds', 'avgSpeedMbps', 'avgPingMs', 'status', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'mode', 'peerName', 'region', 'bytesTransferred', 'durationSeconds', 'avgSpeedMbps', 'avgPingMs', 'status', 'createdAt']) &&
+                         isValidActivityLog(incoming());
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(logId) && request.auth.uid == userId;
+      }
+    }
+
+    match /senders/{senderId} {
+      allow get: if isSignedIn() && isValidId(senderId);
+      allow list: if isSignedIn() && resource.data.visibility == 'GLOBAL';
+
+      allow create: if isSignedIn() &&
+                       isValidId(senderId) &&
+                       senderId == request.auth.uid &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'ownerUid', 'displayName', 'visibility', 'status', 'networkSource', 'region',
+                         'uploadSpeedMbps', 'downloadSpeedMbps', 'throughputMbps', 'pingMs', 'networkQuality',
+                         'quotaBytes', 'usedBytes', 'activeReceivers', 'maxReceivers', 'passwordProtected',
+                         'relayEndpoint', 'lastHeartbeatAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerUid', 'displayName', 'visibility', 'status', 'networkSource', 'region',
+                         'uploadSpeedMbps', 'downloadSpeedMbps', 'throughputMbps', 'pingMs', 'networkQuality',
+                         'quotaBytes', 'usedBytes', 'activeReceivers', 'maxReceivers', 'passwordProtected',
+                         'passwordSalt', 'passwordHash', 'relayEndpoint', 'lastHeartbeatAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidSenderNode(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(senderId) &&
+                       isValidSenderNode(incoming()) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().visibility == existing().visibility &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Sender owner updates node telemetry, status, or config
+                         (existing().ownerUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'status', 'networkSource', 'region',
+                            'uploadSpeedMbps', 'downloadSpeedMbps', 'throughputMbps', 'pingMs', 'networkQuality',
+                            'quotaBytes', 'usedBytes', 'activeReceivers', 'maxReceivers',
+                            'passwordProtected', 'passwordSalt', 'passwordHash',
+                            'relayEndpoint', 'lastHeartbeatAt', 'updatedAt'
+                          ])) ||
+                         // Action 2: Receiver atomically increments/decrements activeReceivers & usedBytes
+                         (existing().ownerUid != request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['activeReceivers', 'usedBytes', 'status', 'updatedAt']) &&
+                          incoming().usedBytes >= existing().usedBytes &&
+                          incoming().status in ['ONLINE', 'FULL', 'QUOTA_EXHAUSTED', 'BUSY'])
+                       );
+
+      allow delete: if isSignedIn() && isValidId(senderId) && existing().ownerUid == request.auth.uid;
+    }
+
+    match /sessions/{sessionId} {
+      allow get: if isSignedIn() && isValidId(sessionId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(sessionId) &&
+                       incoming().receiverUid == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().senderOwnerUid in incoming().memberUids &&
+                       incoming().status == 'ACTIVE' &&
+                       incoming().keys().hasAll([
+                         'receiverUid', 'senderId', 'senderOwnerUid', 'senderDisplayName',
+                         'receiverDisplayName', 'memberUids', 'status', 'allocatedBandwidthMbps',
+                         'bytesUsed', 'pingMs', 'startedAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'receiverUid', 'senderId', 'senderOwnerUid', 'senderDisplayName',
+                         'receiverDisplayName', 'memberUids', 'status', 'allocatedBandwidthMbps',
+                         'bytesUsed', 'pingMs', 'startedAt', 'updatedAt'
+                       ]) &&
+                       isValidSession(incoming()) &&
+                       exists(/databases/$(database)/documents/senders/$(incoming().senderId));
+
+      allow update: if isSignedIn() &&
+                       isValidId(sessionId) &&
+                       isValidSession(incoming()) &&
+                       request.auth.uid in existing().memberUids &&
+                       existing().status == 'ACTIVE' &&
+                       incoming().receiverUid == existing().receiverUid &&
+                       incoming().senderId == existing().senderId &&
+                       incoming().senderOwnerUid == existing().senderOwnerUid &&
+                       incoming().memberUids == existing().memberUids &&
+                       incoming().startedAt == existing().startedAt && (
+                         // Action 1: Receiver updates bytesUsed, ping, or disconnects themselves
+                         (request.auth.uid == existing().receiverUid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'bytesUsed', 'pingMs', 'allocatedBandwidthMbps', 'updatedAt']) &&
+                          incoming().bytesUsed >= existing().bytesUsed) ||
+                         // Action 2: Sender updates global quota exhaustion / offline / fair allocation
+                         (request.auth.uid == existing().senderOwnerUid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'allocatedBandwidthMbps', 'updatedAt']) &&
+                          incoming().status in ['ACTIVE', 'QUOTA_EXHAUSTED', 'SENDER_OFFLINE'])
+                       );
+
+      allow delete: if false;
+    }
+  }
+}

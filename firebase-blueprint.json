@@ -1,0 +1,114 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user settings and aggregate traffic statistics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "User chosen public display name" },
+        "darkMode": { "type": "boolean", "description": "Preferred theme mode" },
+        "totalBytesShared": { "type": "integer", "description": "Cumulative bytes shared as Sender" },
+        "totalBytesReceived": { "type": "integer", "description": "Cumulative bytes consumed as Receiver" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "displayName", "darkMode", "totalBytesShared", "totalBytesReceived", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Per-user session history log for Sender, Receiver, or VPN sessions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "mode": { "type": "string", "enum": ["SENDER", "RECEIVER", "VPN"] },
+        "peerName": { "type": "string" },
+        "region": { "type": "string" },
+        "bytesTransferred": { "type": "integer" },
+        "durationSeconds": { "type": "integer" },
+        "avgSpeedMbps": { "type": "number" },
+        "avgPingMs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["COMPLETED", "QUOTA_EXHAUSTED", "DISCONNECTED", "ERROR"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "mode", "peerName", "region", "bytesTransferred", "durationSeconds", "avgSpeedMbps", "avgPingMs", "status", "createdAt"]
+    },
+    "SenderNode": {
+      "title": "SenderNode",
+      "description": "Global public Sender availability record (strictly zero PII).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["GLOBAL"] },
+        "status": { "type": "string", "enum": ["ONLINE", "PAUSED", "BUSY", "FULL", "OFFLINE"] },
+        "networkSource": { "type": "string", "enum": ["MOBILE_DATA", "WIFI"] },
+        "region": { "type": "string" },
+        "uploadSpeedMbps": { "type": "number" },
+        "downloadSpeedMbps": { "type": "number" },
+        "throughputMbps": { "type": "number" },
+        "pingMs": { "type": "integer" },
+        "networkQuality": { "type": "string", "enum": ["EXCELLENT", "GOOD", "FAIR", "POOR", "TESTING"] },
+        "quotaBytes": { "type": "integer" },
+        "usedBytes": { "type": "integer" },
+        "activeReceivers": { "type": "integer" },
+        "maxReceivers": { "type": "integer" },
+        "passwordProtected": { "type": "boolean" },
+        "passwordSalt": { "type": "string" },
+        "passwordHash": { "type": "string" },
+        "relayEndpoint": { "type": "string" },
+        "lastHeartbeatAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid", "displayName", "visibility", "status", "networkSource", "region",
+        "uploadSpeedMbps", "downloadSpeedMbps", "throughputMbps", "pingMs", "networkQuality",
+        "quotaBytes", "usedBytes", "activeReceivers", "maxReceivers", "passwordProtected",
+        "relayEndpoint", "lastHeartbeatAt", "createdAt", "updatedAt"
+      ]
+    },
+    "SharingSession": {
+      "title": "SharingSession",
+      "description": "Active or past Receiver connection session bound to a Sender node.",
+      "type": "object",
+      "properties": {
+        "receiverUid": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderOwnerUid": { "type": "string" },
+        "senderDisplayName": { "type": "string" },
+        "receiverDisplayName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "status": { "type": "string", "enum": ["ACTIVE", "DISCONNECTED", "QUOTA_EXHAUSTED", "SENDER_OFFLINE"] },
+        "allocatedBandwidthMbps": { "type": "number" },
+        "bytesUsed": { "type": "integer" },
+        "pingMs": { "type": "integer" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "receiverUid", "senderId", "senderOwnerUid", "senderDisplayName",
+        "receiverDisplayName", "memberUids", "status", "allocatedBandwidthMbps",
+        "bytesUsed", "pingMs", "startedAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated user preferences and lifetime stats"
+    },
+    "/users/{userId}/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Owner-isolated session and traffic history"
+    },
+    "/senders/{senderId}": {
+      "schema": { "$ref": "#/entities/SenderNode" },
+      "description": "Global online Sender discovery nodes with heartbeat and quota telemetry"
+    },
+    "/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/SharingSession" },
+      "description": "Authenticated Receiver-Sender sharing sessions"
+    }
+  }
+}

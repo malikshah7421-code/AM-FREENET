@@ -1,0 +1,24 @@
+version: "3.9"
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: am_freenet
+      POSTGRES_USER: amfreenet
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_strong_password}
+    volumes:
+      - ./migrations/001_initial_schema.sql:/docker-entrypoint-initdb.d/001_initial_schema.sql:ro
+    ports:
+      - "5432:5432"
+
+  gateway:
+    build: .
+    environment:
+      PORT: 8080
+      RELAY_PORT: 1080
+      DATABASE_URL: postgres://amfreenet:${POSTGRES_PASSWORD:-changeme_strong_password}@postgres:5432/am_freenet
+    ports:
+      - "8080:8080"
+      - "1080:1080"
+    depends_on:
+      - postgres

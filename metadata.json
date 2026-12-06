@@ -1,0 +1,6 @@
+{
+  "name": "AM Freenet",
+  "description": "Global internet sharing platform with Sender discovery, fair bandwidth allocation, quota enforcement, and independent VpnService mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
