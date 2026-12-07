@@ -149,8 +149,18 @@ jobs:
       - name: Build debug APK
         shell: bash
         run: |
-          set -o pipefail
+          set +e
           gradle :app:assembleDebug --stacktrace --no-daemon 2>&1 | tee "${RUNNER_TEMP:-/tmp}/gradle-build.log"
+          BUILD_EXIT=${PIPESTATUS[0]}
+          set -e
+          if [ "$BUILD_EXIT" -ne 0 ]; then
+            echo ""
+            echo "================ FAILURE SUMMARY ================"
+            awk '/\* What went wrong:/{flag=1} /\* Try:/{flag=0} flag' "${RUNNER_TEMP:-/tmp}/gradle-build.log" | head -n 40 || true
+            grep -E "Caused by:|^e: " "${RUNNER_TEMP:-/tmp}/gradle-build.log" | head -n 20 || true
+            echo "================================================="
+            exit "$BUILD_EXIT"
+          fi
 
       - name: Print build failure details
         if: failure()
