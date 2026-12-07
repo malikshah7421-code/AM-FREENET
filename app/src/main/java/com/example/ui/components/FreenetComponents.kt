@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CellTower
@@ -54,6 +56,10 @@ import com.example.model.SenderStatus
 import com.example.model.SharingSession
 import com.example.model.TrafficSample
 import com.example.network.VpnRuntimeState
+import com.example.ui.theme.AccentElectricBlue
+import com.example.ui.theme.AccentRoyalViolet
+import com.example.ui.theme.AccentTeal
+import com.example.ui.theme.AccentVividCyan
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusAmberBg
@@ -119,18 +125,28 @@ fun SenderNodeCard(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-          Icon(
-            imageVector =
-              if (sender.parsedSource == NetworkSource.MOBILE_DATA) {
-                Icons.Default.CellTower
-              } else {
-                Icons.Default.Wifi
-              },
-            contentDescription = sender.parsedSource.label,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp),
-          )
-          Spacer(modifier = Modifier.width(8.dp))
+          val sourceTint =
+            if (sender.parsedSource == NetworkSource.MOBILE_DATA) AccentRoyalViolet else AccentTeal
+          Surface(
+            shape = CircleShape,
+            color = sourceTint.copy(alpha = 0.14f),
+            modifier = Modifier.size(38.dp),
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(
+                imageVector =
+                  if (sender.parsedSource == NetworkSource.MOBILE_DATA) {
+                    Icons.Default.CellTower
+                  } else {
+                    Icons.Default.Wifi
+                  },
+                contentDescription = sender.parsedSource.label,
+                tint = sourceTint,
+                modifier = Modifier.size(20.dp),
+              )
+            }
+          }
+          Spacer(modifier = Modifier.width(10.dp))
           Column {
             Text(
               text = sender.displayName,
@@ -170,13 +186,14 @@ fun SenderNodeCard(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        MetricColumn("Upload", Formatters.formatSpeedMbps(sender.uploadSpeedMbps))
+        MetricColumn("Upload", Formatters.formatSpeedMbps(sender.uploadSpeedMbps), AccentRoyalViolet)
         MetricColumn(
           "Download",
           if (sender.downloadSpeedMbps > 0.0) Formatters.formatSpeedMbps(sender.downloadSpeedMbps) else "Not measured",
+          AccentVividCyan,
         )
-        MetricColumn("Ping", Formatters.formatPing(sender.pingMs))
-        MetricColumn("Quality", sender.parsedQuality.label)
+        MetricColumn("Ping", Formatters.formatPing(sender.pingMs), StatusEmerald)
+        MetricColumn("Quality", sender.parsedQuality.label, AccentElectricBlue)
       }
 
       Row(
@@ -226,7 +243,11 @@ fun SenderNodeCard(
 }
 
 @Composable
-private fun MetricColumn(label: String, value: String) {
+private fun MetricColumn(
+  label: String,
+  value: String,
+  valueColor: Color = MaterialTheme.colorScheme.onSurface,
+) {
   Column {
     Text(
       text = label,
@@ -236,7 +257,7 @@ private fun MetricColumn(label: String, value: String) {
     Text(
       text = value,
       style = MonoMetricStyle,
-      color = MaterialTheme.colorScheme.onSurface,
+      color = valueColor,
     )
   }
 }
@@ -405,8 +426,8 @@ fun TrafficLineChart(
   samples: List<TrafficSample>,
   modifier: Modifier = Modifier,
 ) {
-  val lineColor = MaterialTheme.colorScheme.primary
-  val secondaryColor = MaterialTheme.colorScheme.secondary
+  val lineColor = AccentRoyalViolet
+  val secondaryColor = AccentVividCyan
   val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
 
   Card(

@@ -19,6 +19,10 @@ private val LightColorScheme =
     onSecondary = Color.White,
     secondaryContainer = BrandCyanContainer,
     onSecondaryContainer = BrandOnCobaltContainer,
+    tertiary = BrandViolet,
+    onTertiary = Color.White,
+    tertiaryContainer = BrandVioletContainer,
+    onTertiaryContainer = BrandOnCobaltContainer,
     background = LightBackground,
     onBackground = LightOnBackground,
     surface = LightSurface,
@@ -36,8 +40,14 @@ private val DarkColorScheme =
     onPrimary = DarkBackground,
     primaryContainer = DarkPrimaryContainer,
     onPrimaryContainer = DarkOnPrimaryContainer,
-    secondary = BrandCyan,
-    onSecondary = Color.White,
+    secondary = AccentVividCyan,
+    onSecondary = DarkBackground,
+    secondaryContainer = Color(0xFF0E3A4D),
+    onSecondaryContainer = Color(0xFFCFFAFE),
+    tertiary = AccentRoyalViolet,
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFF2E1065),
+    onTertiaryContainer = Color(0xFFEDE9FE),
     background = DarkBackground,
     onBackground = DarkOnBackground,
     surface = DarkSurface,
@@ -51,9 +61,9 @@ private val DarkColorScheme =
 
 val AmFreenetShapes =
   Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(26.dp),
   )
 
 @Composable

@@ -2,10 +2,16 @@ package com.example.ui.auth
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -38,11 +46,17 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.StatusPill
+import com.example.ui.theme.AccentElectricBlue
+import com.example.ui.theme.AccentRoyalViolet
+import com.example.ui.theme.AccentTeal
+import com.example.ui.theme.StatusEmeraldBg
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -50,19 +64,54 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
-private fun resolveDefaultWebClientId(context: Context): String? {
-  val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-  if (resId == 0) return null
-  return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
-}
+private tailrec fun Context.findActivity(): Activity? =
+  when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+  }
+
+@Suppress("DEPRECATION")
+private fun readAppSigningSha1(context: Context): String? =
+  runCatching {
+    val pkgInfo =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        context.packageManager.getPackageInfo(
+          context.packageName,
+          PackageManager.GET_SIGNING_CERTIFICATES,
+        )
+      } else {
+        context.packageManager.getPackageInfo(
+          context.packageName,
+          PackageManager.GET_SIGNATURES,
+        )
+      }
+    val signature =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        pkgInfo.signingInfo?.apkContentsSigners?.firstOrNull()
+      } else {
+        pkgInfo.signatures?.firstOrNull()
+      } ?: return null
+    val digest = MessageDigest.getInstance("SHA-1").digest(signature.toByteArray())
+    digest.joinToString(":") { "%02X".format(it) }
+  }.getOrNull()
+
+private fun resolveDefaultWebClientId(context: Context): String? =
+  runCatching { context.getString(R.string.default_web_client_id) }
+    .getOrNull()
+    ?.takeIf { it.isNotBlank() }
 
 fun attemptAutoSignIn(
   context: Context,
@@ -94,7 +143,8 @@ fun attemptAutoSignIn(
   val request = GetCredentialRequest.Builder().addCredentialOption(googleIdOption).build()
   scope.launch {
     try {
-      val cred = credentialManager.getCredential(context, request).credential
+      val activityContext = context.findActivity() ?: context
+      val cred = credentialManager.getCredential(activityContext, request).credential
       if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
         val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
         Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
@@ -132,7 +182,7 @@ fun onGoogleSignInClicked(
   val request = GetCredentialRequest.Builder().addCredentialOption(signInOption).build()
   scope.launch {
     try {
-      val activity = context as? Activity
+      val activity = context.findActivity()
       if (activity == null) {
         onAuthError("Activity context required for sign-in")
         return@launch
@@ -140,17 +190,36 @@ fun onGoogleSignInClicked(
       val cred = credentialManager.getCredential(activity, request).credential
       if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
         val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-        Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-        onAuthSuccess()
+        withTimeout(25_000L) {
+          Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+        }
+        if (Firebase.auth.currentUser != null) {
+          onAuthSuccess()
+        } else {
+          onAuthError("Sign-in did not establish an active Firebase session. Please try again.")
+        }
       } else {
-        onAuthError("Unexpected credential type")
+        onAuthError("Unexpected credential type returned by Google Sign-In.")
       }
     } catch (e: GetCredentialCancellationException) {
       Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+      val sha1 = readAppSigningSha1(context)
+      val shaHint = if (sha1 != null) " (APK SHA-1: $sha1)" else ""
+      val reason = e.message?.takeIf { it.isNotBlank() } ?: "Cancelled by Google Play Services"
+      onAuthError("Google Sign-In did not complete: $reason$shaHint. If you selected an account, ensure this APK's SHA-1 is registered in Firebase and Google Play Services is updated.")
       onAuthCancelled()
+    } catch (e: GetCredentialException) {
+      Log.e("Auth", "Credential Manager error (${e.type}): ${e.message}", e)
+      onAuthError(e.errorMessage?.toString() ?: e.localizedMessage ?: "Google Sign-In error (${e.type})")
+    } catch (e: TimeoutCancellationException) {
+      Log.e("Auth", "Firebase signInWithCredential timed out", e)
+      onAuthError("Sign-in timed out contacting Firebase. Check your internet connection and try again.")
+    } catch (e: FirebaseAuthException) {
+      Log.e("Auth", "FirebaseAuthException (${e.errorCode}): ${e.message}", e)
+      onAuthError("Firebase authentication failed (${e.errorCode}): ${e.localizedMessage ?: "Unknown error"}")
     } catch (e: Exception) {
       Log.e("Auth", "Google Sign-In failed", e)
-      onAuthError(e.localizedMessage ?: "Sign in failed")
+      onAuthError(e.localizedMessage ?: "Sign in failed (${e.javaClass.simpleName})")
     }
   }
 }
@@ -186,16 +255,20 @@ fun AuthScreen(
   var errorMessage by remember { mutableStateOf<String?>(null) }
 
   Scaffold(
-    containerColor = MaterialTheme.colorScheme.background,
+    containerColor = Color.Transparent,
   ) { innerPadding ->
-    Column(
+    Box(
       modifier =
         Modifier
           .fillMaxSize()
+          .background(
+            Brush.verticalGradient(
+              colors = listOf(Color(0xFFEFF6FF), Color(0xFFF5F3FF), Color(0xFFECFDF5))
+            )
+          )
           .padding(innerPadding)
           .padding(24.dp),
-      verticalArrangement = Arrangement.Center,
-      horizontalAlignment = Alignment.CenterHorizontally,
+      contentAlignment = Alignment.Center,
     ) {
       Column(
         modifier = Modifier.widthIn(max = 460.dp),
@@ -208,23 +281,39 @@ fun AuthScreen(
             Modifier
               .fillMaxWidth()
               .height(190.dp)
-              .clip(RoundedCornerShape(20.dp)),
+              .clip(RoundedCornerShape(22.dp)),
           contentScale = ContentScale.Crop,
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
         Text(
           text = "AM FREENET",
           style = MaterialTheme.typography.headlineMedium,
-          color = MaterialTheme.colorScheme.primary,
-          fontWeight = FontWeight.Bold,
+          color = AccentElectricBlue,
+          fontWeight = FontWeight.ExtraBold,
         )
         Text(
           text = "by Mr AM ♥",
           style = MaterialTheme.typography.labelMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          color = AccentRoyalViolet,
+          fontWeight = FontWeight.SemiBold,
         )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          StatusPill(
+            label = "Dedicated VPN",
+            color = AccentElectricBlue,
+            backgroundColor = AccentElectricBlue.copy(alpha = 0.14f),
+          )
+          StatusPill(
+            label = "Freenet Sharing",
+            color = AccentTeal,
+            backgroundColor = StatusEmeraldBg,
+          )
+        }
 
         Spacer(modifier = Modifier.height(12.dp))
 

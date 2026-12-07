@@ -31,7 +31,13 @@ import com.example.model.ActivityLog
 import com.example.model.NetworkSnapshot
 import com.example.network.VpnRuntimeState
 import com.example.ui.components.StatusPill
+import com.example.ui.theme.AccentElectricBlue
+import com.example.ui.theme.AccentMagenta
+import com.example.ui.theme.AccentRoyalViolet
+import com.example.ui.theme.AccentTeal
+import com.example.ui.theme.AccentVividCyan
 import com.example.ui.theme.MonoMetricStyle
+import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusEmerald
 import com.example.ui.theme.StatusEmeraldBg
 import com.example.util.Formatters
@@ -86,16 +92,16 @@ fun ActivityScreen(
           }
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TelemetryColumn("Download", Formatters.formatSpeedMbps(networkSnapshot.downloadSpeedMbps))
-            TelemetryColumn("Upload", Formatters.formatSpeedMbps(networkSnapshot.uploadSpeedMbps))
-            TelemetryColumn("Ping", Formatters.formatPing(networkSnapshot.pingMs))
-            TelemetryColumn("Jitter", Formatters.formatPing(networkSnapshot.jitterMs))
+            TelemetryColumn("Download", Formatters.formatSpeedMbps(networkSnapshot.downloadSpeedMbps), AccentVividCyan)
+            TelemetryColumn("Upload", Formatters.formatSpeedMbps(networkSnapshot.uploadSpeedMbps), AccentRoyalViolet)
+            TelemetryColumn("Ping", Formatters.formatPing(networkSnapshot.pingMs), StatusEmerald)
+            TelemetryColumn("Jitter", Formatters.formatPing(networkSnapshot.jitterMs), StatusAmber)
           }
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TelemetryColumn("Source", networkSnapshot.activeSource?.label ?: "Offline")
-            TelemetryColumn("Carrier", networkSnapshot.carrierName)
-            TelemetryColumn("Loss", "${networkSnapshot.packetLossPercent.toInt()}%")
+            TelemetryColumn("Source", networkSnapshot.activeSource?.label ?: "Offline", AccentElectricBlue)
+            TelemetryColumn("Carrier", networkSnapshot.carrierName, AccentTeal)
+            TelemetryColumn("Loss", "${networkSnapshot.packetLossPercent.toInt()}%", AccentMagenta)
           }
 
           if (vpnState.connected) {
@@ -175,9 +181,13 @@ fun ActivityScreen(
 }
 
 @Composable
-private fun TelemetryColumn(label: String, value: String) {
+private fun TelemetryColumn(
+  label: String,
+  value: String,
+  valueColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+) {
   Column {
     Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(value, style = MonoMetricStyle, color = MaterialTheme.colorScheme.onSurface)
+    Text(value, style = MonoMetricStyle, color = valueColor)
   }
 }

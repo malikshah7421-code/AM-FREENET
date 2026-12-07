@@ -61,6 +61,10 @@ import com.example.model.SenderStatus
 import com.example.network.SenderRuntimeState
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TrafficLineChart
+import com.example.ui.theme.AccentElectricBlue
+import com.example.ui.theme.AccentRoyalViolet
+import com.example.ui.theme.AccentTeal
+import com.example.ui.theme.AccentVividCyan
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusAmberBg
@@ -142,7 +146,11 @@ fun SendersScreen(
   ) {
     item {
       Column {
-        Text("Become a Sender", style = MaterialTheme.typography.headlineMedium)
+        Text(
+          "Become a Sender",
+          style = MaterialTheme.typography.headlineMedium,
+          color = AccentTeal,
+        )
         Text(
           text =
             "Share your existing Mobile Data or Wi-Fi connection safely. Your carrier MB balance stays on your SIM; AM Freenet meters shared traffic up to your chosen quota.",
@@ -157,7 +165,7 @@ fun SendersScreen(
       Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+        border = BorderStroke(1.dp, AccentElectricBlue.copy(alpha = 0.35f)),
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text("Public Identity (No Phone Number Exposed)", style = MaterialTheme.typography.titleMedium)
@@ -388,6 +396,7 @@ fun SendersScreen(
           )
         },
         enabled = !isBusy && displayName.trim().length >= 2 && (!passwordProtected || connectionPassword.length >= 4),
+        colors = ButtonDefaults.buttonColors(containerColor = AccentTeal),
         modifier = Modifier.fillMaxWidth().height(54.dp).testTag("start_sharing_button"),
         shape = RoundedCornerShape(16.dp),
       ) {
@@ -495,16 +504,16 @@ private fun ActiveSenderDashboard(
           }
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            DashboardMetric("Upload", Formatters.formatSpeedMbps(senderRuntime.liveUploadMbps))
-            DashboardMetric("Download", Formatters.formatSpeedMbps(senderRuntime.liveDownloadMbps))
-            DashboardMetric("Ping", Formatters.formatPing(senderRuntime.pingMs))
-            DashboardMetric("Duration", Formatters.formatDuration(durationSec))
+            DashboardMetric("Upload", Formatters.formatSpeedMbps(senderRuntime.liveUploadMbps), AccentRoyalViolet)
+            DashboardMetric("Download", Formatters.formatSpeedMbps(senderRuntime.liveDownloadMbps), AccentVividCyan)
+            DashboardMetric("Ping", Formatters.formatPing(senderRuntime.pingMs), StatusEmerald)
+            DashboardMetric("Duration", Formatters.formatDuration(durationSec), AccentElectricBlue)
           }
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            DashboardMetric("Receivers", "${senderRuntime.activeReceivers} / ${senderRuntime.maxReceivers}")
-            DashboardMetric("Fair Share", "${Formatters.formatSpeedMbps(senderRuntime.allocatedPerReceiverMbps)}/user")
-            DashboardMetric("Remaining", Formatters.formatBytes(remaining))
+            DashboardMetric("Receivers", "${senderRuntime.activeReceivers} / ${senderRuntime.maxReceivers}", AccentTeal)
+            DashboardMetric("Fair Share", "${Formatters.formatSpeedMbps(senderRuntime.allocatedPerReceiverMbps)}/user", AccentRoyalViolet)
+            DashboardMetric("Remaining", Formatters.formatBytes(remaining), StatusEmerald)
           }
 
           Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -611,9 +620,13 @@ private fun ActiveSenderDashboard(
 }
 
 @Composable
-private fun DashboardMetric(label: String, value: String) {
+private fun DashboardMetric(
+  label: String,
+  value: String,
+  valueColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+) {
   Column {
     Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(value, style = MonoMetricStyle, color = MaterialTheme.colorScheme.onSurface)
+    Text(value, style = MonoMetricStyle, color = valueColor)
   }
 }

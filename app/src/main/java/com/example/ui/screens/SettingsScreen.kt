@@ -31,6 +31,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.model.AppPreferences
+import com.example.ui.theme.AccentElectricBlue
+import com.example.ui.theme.AccentRoyalViolet
+import com.example.ui.theme.AccentTeal
+import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusCrimson
 
 @Composable
@@ -55,7 +59,7 @@ fun SettingsScreen(
   ) {
     item {
       Column {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium)
+        Text("Settings", style = MaterialTheme.typography.headlineMedium, color = StatusAmber)
         Text("AM FREENET by Mr AM ♥", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
@@ -64,10 +68,10 @@ fun SettingsScreen(
       Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+        border = BorderStroke(1.dp, AccentElectricBlue.copy(alpha = 0.35f)),
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Text("Profile & Display Name", style = MaterialTheme.typography.titleMedium)
+          Text("Profile & Display Name", style = MaterialTheme.typography.titleMedium, color = AccentElectricBlue)
           OutlinedTextField(
             value = nameInput,
             onValueChange = { nameInput = it },
@@ -89,7 +93,7 @@ fun SettingsScreen(
       Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+        border = BorderStroke(1.dp, AccentRoyalViolet.copy(alpha = 0.35f)),
       ) {
         Row(
           modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -97,9 +101,9 @@ fun SettingsScreen(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Column(modifier = Modifier.weight(1f)) {
-            Text("Dark Mode", style = MaterialTheme.typography.titleMedium)
+            Text("Dark Mode", style = MaterialTheme.typography.titleMedium, color = AccentRoyalViolet)
             Text(
-              text = if (preferences.darkMode) "Dark Mode enabled" else "Professional White Theme (Default)",
+              text = if (preferences.darkMode) "Dark Mode enabled" else "Vibrant Daylight Theme",
               style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -117,10 +121,10 @@ fun SettingsScreen(
       Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+        border = BorderStroke(1.dp, AccentTeal.copy(alpha = 0.35f)),
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Text("Relay & Gateway Server Infrastructure", style = MaterialTheme.typography.titleMedium)
+          Text("Relay & Gateway Server Infrastructure", style = MaterialTheme.typography.titleMedium, color = AccentTeal)
           Text(
             text = gatewayStatus,
             style = MaterialTheme.typography.bodyMedium,

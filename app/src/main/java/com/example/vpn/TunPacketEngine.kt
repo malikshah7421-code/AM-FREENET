@@ -40,6 +40,7 @@ class TunPacketEngine(
   private val quotaEnforcer: QuotaEnforcer?,
   private val onBytesTransferred: (upBytes: Long, downBytes: Long) -> Unit,
   private val onQuotaExhausted: () -> Unit,
+  private val onRelayStatusChanged: (Boolean) -> Unit = {},
 ) {
   private data class TupleKey(
     val srcIp: Int,
@@ -75,6 +76,9 @@ class TunPacketEngine(
   private val tunOutLock = Any()
   private val bytesUp = AtomicLong(0L)
   private val bytesDown = AtomicLong(0L)
+  @Volatile private var socksRelayReachable: Boolean = false
+  @Volatile private var lastRelayCheckMs: Long = 0L
+  private val relayCheckLock = Any()
 
   private lateinit var tunIn: FileInputStream
   private lateinit var tunOut: FileOutputStream
@@ -156,11 +160,11 @@ class TunPacketEngine(
       try {
         DatagramSocket().use { udpSocket ->
           vpnService.protect(udpSocket)
-          udpSocket.soTimeout = 3500
+          udpSocket.soTimeout = 5000
           val dstAddr = intToInetAddress(dstIp)
           udpSocket.send(DatagramPacket(payload, payload.size, dstAddr, dstPort))
 
-          val respBuf = ByteArray(4096)
+          val respBuf = ByteArray(8192)
           val respPacket = DatagramPacket(respBuf, respBuf.size)
           udpSocket.receive(respPacket)
 
@@ -218,6 +222,23 @@ class TunPacketEngine(
 
     val session = tcpSessions[key] ?: return
     if (payloadLen > 0) {
+      val expectedSeq = session.clientAckExpected
+      if (seqNum != expectedSeq) {
+        // Retransmission or out-of-order segment: re-ACK expected sequence without corrupting TLS stream
+        writeToTun(
+          buildTcpIpv4Packet(
+            srcIp = dstIp,
+            dstIp = srcIp,
+            srcPort = dstPort,
+            dstPort = srcPort,
+            seq = session.serverSeq,
+            ack = expectedSeq,
+            flags = TCP_ACK,
+            payload = ByteArray(0),
+          )
+        )
+        return
+      }
       val payload = packet.copyOfRange(payloadOffset, payloadOffset + payloadLen)
       session.clientAckExpected = (seqNum + payloadLen) and 0xFFFFFFFFL
       // ACK client payload immediately
@@ -262,22 +283,50 @@ class TunPacketEngine(
     }
   }
 
+  private fun isRelayAvailable(host: String, port: Int): Boolean {
+    val now = System.currentTimeMillis()
+    if (now - lastRelayCheckMs < 30_000L) {
+      return socksRelayReachable
+    }
+    synchronized(relayCheckLock) {
+      val recheckNow = System.currentTimeMillis()
+      if (recheckNow - lastRelayCheckMs < 30_000L) {
+        return socksRelayReachable
+      }
+      val reachable =
+        runCatching {
+          Socket().use { probe ->
+            vpnService.protect(probe)
+            probe.connect(InetSocketAddress(host, port), 1000)
+            true
+          }
+        }.getOrDefault(false)
+      socksRelayReachable = reachable
+      lastRelayCheckMs = recheckNow
+      onRelayStatusChanged(reachable)
+      return reachable
+    }
+  }
+
   private fun connectTcpUpstream(session: TcpSession) {
     try {
       val dstAddr = intToInetAddress(session.key.dstIp)
       val socket = Socket()
       vpnService.protect(socket)
+      socket.tcpNoDelay = true
 
       val socksHost = upstreamSocksHost?.takeIf { it.isNotBlank() }
-      if (socksHost != null && upstreamSocksPort > 0) {
+      if (socksHost != null && upstreamSocksPort > 0 && isRelayAvailable(socksHost, upstreamSocksPort)) {
         try {
-          socket.connect(InetSocketAddress(socksHost, upstreamSocksPort), 3500)
+          socket.connect(InetSocketAddress(socksHost, upstreamSocksPort), 2500)
           performSocks5Connect(socket, dstAddr.address, session.key.dstPort)
         } catch (_: Exception) {
-          // Fall back to protected direct path if custom relay isn't running yet
+          socksRelayReachable = false
+          onRelayStatusChanged(false)
           socket.close()
           val direct = Socket()
           vpnService.protect(direct)
+          direct.tcpNoDelay = true
           direct.connect(InetSocketAddress(dstAddr, session.key.dstPort), 4000)
           attachConnectedSocket(session, direct)
           return

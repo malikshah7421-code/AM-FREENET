@@ -121,6 +121,9 @@ jobs:
           set -euo pipefail
           if [ -f "./debug.keystore" ]; then
             echo "Temporary ./debug.keystore already exists; skipping generation."
+          elif [ -f "./debug.keystore.base64" ]; then
+            base64 -d ./debug.keystore.base64 > ./debug.keystore
+            echo "Decoded ./debug.keystore from ./debug.keystore.base64."
           else
             KEYTOOL_BIN="keytool"
             if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/keytool" ]; then

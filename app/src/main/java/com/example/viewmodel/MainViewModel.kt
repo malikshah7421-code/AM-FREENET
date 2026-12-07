@@ -29,6 +29,9 @@ import com.example.network.VpnRuntimeState
 import com.example.network.ZeroBalanceProber
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -268,11 +271,16 @@ class MainViewModel(
 
   fun measureVpnRegionsLatency() {
     viewModelScope.launch {
-      val updated =
-        _vpnRegions.value.map { region ->
-          val (ping, _, _) = networkMonitor.measurePingAndJitter(host = "1.1.1.1", port = 443)
-          region.copy(measuredPingMs = ping)
-        }
+      val probeHosts = listOf("1.1.1.1", "8.8.8.8", "9.9.9.9", "208.67.222.222")
+      val updated = coroutineScope {
+        _vpnRegions.value.mapIndexed { idx, region ->
+          async {
+            val targetHost = probeHosts[idx % probeHosts.size]
+            val (ping, _, _) = networkMonitor.measurePingAndJitter(host = targetHost, port = 443)
+            region.copy(measuredPingMs = ping)
+          }
+        }.awaitAll()
+      }
       _vpnRegions.value = updated
     }
   }

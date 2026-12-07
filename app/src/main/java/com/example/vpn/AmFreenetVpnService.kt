@@ -109,14 +109,6 @@ class AmFreenetVpnService : VpnService() {
           .addDnsServer("1.1.1.1")
           .addDnsServer("8.8.8.8")
 
-      // Add IPv6 ULA route cleanly when supported
-      try {
-        builder.addAddress("fd88::2", 64)
-        builder.addRoute("::", 0)
-        builder.addDnsServer("2606:4700:4700::1111")
-      } catch (_: Exception) {
-      }
-
       // Prevent routing loop for AM Freenet's own Firebase/Socket traffic
       try {
         builder.addDisallowedApplication(packageName)
@@ -148,6 +140,7 @@ class AmFreenetVpnService : VpnService() {
       val hostOnly =
         relayHost.removePrefix("https://").removePrefix("http://").substringBefore("/").substringBefore(":")
 
+      var lastUiPushMs = 0L
       val engine =
         TunPacketEngine(
           vpnService = this,
@@ -156,12 +149,21 @@ class AmFreenetVpnService : VpnService() {
           upstreamSocksPort = relayPort,
           quotaEnforcer = quotaEnforcer,
           onBytesTransferred = { up, down ->
-            RuntimeStateBus.updateVpnState { state ->
-              state.copy(bytesUp = up, bytesDown = down)
+            val now = System.currentTimeMillis()
+            if (now - lastUiPushMs >= 250L) {
+              lastUiPushMs = now
+              RuntimeStateBus.updateVpnState { state ->
+                state.copy(bytesUp = up, bytesDown = down)
+              }
             }
           },
           onQuotaExhausted = {
             stopVpnInternal(quotaExhausted = true)
+          },
+          onRelayStatusChanged = { active ->
+            RuntimeStateBus.updateVpnState { state ->
+              state.copy(relayActive = active)
+            }
           },
         )
       packetEngine = engine
@@ -174,6 +176,9 @@ class AmFreenetVpnService : VpnService() {
           connected = true,
           isReceiverTunnel = isReceiverTunnel,
           serverLabel = serverLabel,
+          tunnelIp = "10.88.0.2",
+          dnsLabel = "1.1.1.1 • 8.8.8.8",
+          relayActive = false,
           startedAtMs = startMs,
           bytesUp = 0L,
           bytesDown = 0L,
@@ -210,8 +215,13 @@ class AmFreenetVpnService : VpnService() {
       serviceScope.launch {
         var prevUp = 0L
         var prevDown = 0L
+        // Measure initial latency immediately on connect
+        runCatching {
+          val (initialPing, _, _) = networkMonitor.measurePingAndJitter()
+          RuntimeStateBus.updateVpnState { it.copy(pingMs = initialPing) }
+        }
         while (isActive) {
-          delay(2000)
+          delay(1500)
           try {
             val current = RuntimeStateBus.vpnState.value
             val deltaUp = (current.bytesUp - prevUp).coerceAtLeast(0L)
@@ -219,8 +229,8 @@ class AmFreenetVpnService : VpnService() {
             prevUp = current.bytesUp
             prevDown = current.bytesDown
 
-            val upMbps = (deltaUp * 8.0) / 2.0 / 1_000_000.0
-            val downMbps = (deltaDown * 8.0) / 2.0 / 1_000_000.0
+            val upMbps = (deltaUp * 8.0) / 1.5 / 1_000_000.0
+            val downMbps = (deltaDown * 8.0) / 1.5 / 1_000_000.0
             val (pingMs, _, _) = networkMonitor.measurePingAndJitter()
 
             RuntimeStateBus.updateVpnState {
