@@ -49,6 +49,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CoroutineScope
@@ -70,7 +71,11 @@ fun attemptAutoSignIn(
   onUnauthenticated: () -> Unit,
   scope: CoroutineScope,
 ) {
-  if (Firebase.auth.currentUser != null) {
+  if (runCatching { FirebaseApp.getApps(context).isEmpty() }.getOrDefault(true)) {
+    onUnauthenticated()
+    return
+  }
+  if (runCatching { Firebase.auth.currentUser }.getOrNull() != null) {
     onAuthSuccess()
     return
   }
@@ -111,6 +116,12 @@ fun onGoogleSignInClicked(
   scope: CoroutineScope,
   onAuthCancelled: () -> Unit = {},
 ) {
+  if (runCatching { FirebaseApp.getApps(context).isEmpty() }.getOrDefault(true)) {
+    onAuthError(
+      "Firebase configuration (app/google-services.json) is missing from this APK build. Push app/google-services.json to GitHub and rebuild."
+    )
+    return
+  }
   val clientId =
     resolveDefaultWebClientId(context)
       ?: run {
@@ -156,7 +167,7 @@ fun signOut(
       } catch (e: Exception) {
         Log.w("Auth", "Failed to clear credential state: ${e.message}")
       } finally {
-        Firebase.auth.signOut()
+        runCatching { Firebase.auth.signOut() }
         onSignOutComplete()
       }
     }
@@ -165,6 +176,7 @@ fun signOut(
 
 @Composable
 fun AuthScreen(
+  firebaseInitialized: Boolean = true,
   onAuthSuccess: () -> Unit,
 ) {
   val context = LocalContext.current
@@ -226,7 +238,15 @@ fun AuthScreen(
 
         Spacer(modifier = Modifier.height(28.dp))
 
-        if (errorMessage != null) {
+        val displayError =
+          errorMessage
+            ?: if (!firebaseInitialized) {
+              "Firebase configuration (app/google-services.json) is missing in this APK build. Copy app/google-services.json into your GitHub repository and rebuild to enable Google Sign-In and Global Senders."
+            } else {
+              null
+            }
+
+        if (displayError != null) {
           Card(
             colors =
               CardDefaults.cardColors(
@@ -235,7 +255,7 @@ fun AuthScreen(
             modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
           ) {
             Text(
-              text = errorMessage ?: "",
+              text = displayError,
               color = MaterialTheme.colorScheme.error,
               style = MaterialTheme.typography.bodyMedium,
               modifier = Modifier.padding(12.dp),
@@ -262,7 +282,7 @@ fun AuthScreen(
               onAuthCancelled = { isLoading = false },
             )
           },
-          enabled = !isLoading,
+          enabled = !isLoading && firebaseInitialized,
           modifier =
             Modifier
               .fillMaxWidth()

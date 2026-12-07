@@ -72,6 +72,7 @@ import com.example.ui.theme.AmFreenetTheme
 import com.example.viewmodel.MainViewModel
 import com.example.viewmodel.UiState
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -98,26 +99,51 @@ fun AppContent() {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val credentialManager = remember { CredentialManager.create(context) }
+  val isFirebaseInitialized =
+    remember(context) {
+      runCatching { FirebaseApp.getApps(context).isNotEmpty() }.getOrDefault(false)
+    }
 
-  var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+  var currentUser by
+    remember(isFirebaseInitialized) {
+      mutableStateOf(
+        if (isFirebaseInitialized) {
+          runCatching { Firebase.auth.currentUser }.getOrNull()
+        } else {
+          null
+        }
+      )
+    }
 
-  DisposableEffect(Unit) {
-    val listener = FirebaseAuth.AuthStateListener { auth -> currentUser = auth.currentUser }
-    Firebase.auth.addAuthStateListener(listener)
+  DisposableEffect(isFirebaseInitialized) {
+    if (!isFirebaseInitialized) {
+      return@DisposableEffect onDispose {}
+    }
+    val auth = runCatching { Firebase.auth }.getOrNull() ?: return@DisposableEffect onDispose {}
+    val listener =
+      FirebaseAuth.AuthStateListener { firebaseAuth -> currentUser = firebaseAuth.currentUser }
+    auth.addAuthStateListener(listener)
     attemptAutoSignIn(
       context = context,
       credentialManager = credentialManager,
-      onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+      onAuthSuccess = { currentUser = runCatching { auth.currentUser }.getOrNull() },
       onUnauthenticated = {},
       scope = scope,
     )
-    onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    onDispose { auth.removeAuthStateListener(listener) }
   }
 
   val user = currentUser
-  if (user == null) {
+  if (!isFirebaseInitialized || user == null) {
     AmFreenetTheme(darkTheme = false) {
-      AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+      AuthScreen(
+        firebaseInitialized = isFirebaseInitialized,
+        onAuthSuccess = {
+          if (isFirebaseInitialized) {
+            currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+          }
+        },
+      )
     }
   } else {
     key(user.uid) {
